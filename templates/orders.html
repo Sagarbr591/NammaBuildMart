@@ -1,0 +1,1 @@
+{% extends 'base.html' %}{% from 'macros.html' import order_table with context %}{% block content %}<h1>{{'My orders' if page=='orders' else 'Order management'}}</h1><div class="panel">{{order_table(orders)}}</div>{% endblock %}

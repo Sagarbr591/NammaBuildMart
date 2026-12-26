@@ -1,0 +1,69 @@
+{% extends 'base.html' %}
+{% from 'macros.html' import fields,field with context %}
+{% block content %}
+{% set portal_labels={'customer':'Customer','supplier':'Supplier','admin':'Admin'} %}
+{% set portal_titles={'customer':'Build with confidence.','supplier':'Grow your business.','admin':'Manage your marketplace.'} %}
+{% set portal_text={'customer':'Find materials, compare local offers and track orders.','supplier':'Manage your shop, product listings, stock and incoming orders.','admin':'Review supplier approvals, moderate listings and oversee marketplace activity.'} %}
+{% if page=='login' %}
+<section class="portal-heading">
+  <h1>Choose your sign-in portal</h1>
+  <p>Access the workspace for your account type.</p>
+</section>
+<div class="portal-grid">
+  {% for role in ['customer','supplier','admin'] %}
+  <article class="portal-card portal-{{role}}">
+    <div class="portal-icon" aria-hidden="true">
+      {% if role=='customer' %}<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4h2l2.6 12h11.8L22 7H6"/><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg>
+      {% elif role=='supplier' %}<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10v11h18V10M2 10l2-6h16l2 6M2 10c0 4 5 4 5 0 0 4 5 4 5 0 0 4 5 4 5 0 0 4 5 4 5 0M9 21v-6h6v6"/></svg>
+      {% else %}<svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="m12 2 8 4v6c0 5-4 8-8 10-4-2-8-5-8-10V6l8-4Z"/><path d="m9 12 2 2 4-4"/></svg>{% endif %}
+    </div>
+    <h2>{{portal_labels[role]}} Login</h2>
+    <p>{{portal_text[role]}}</p>
+    <a class="btn portal-button" href="{{link(role+'-login')}}">Continue as {{portal_labels[role]}} <span aria-hidden="true">→</span></a>
+    {% if role=='admin' %}<small>Authorized administrators only</small>{% else %}<small><a href="{{link('register',role=role)}}">Create a {{role}} account</a></small>{% endif %}
+  </article>
+  {% endfor %}
+</div>
+{% elif portal_role is defined %}
+<div class="auth panel role-auth portal-{{portal_role}}">
+  <div class="auth-side">
+    <span class="portal-label">{{portal_labels[portal_role]}} portal</span>
+    <h2>{{portal_titles[portal_role]}}</h2>
+    <p>{{portal_text[portal_role]}}</p>
+  </div>
+  <form class="auth-form" action="{{url_for('action')}}" method="post">
+    {{fields('login_'+portal_role,page)}}
+    <div class="portal-switch"><a href="{{link('login')}}">← All sign-in portals</a></div>
+    <h1>{{portal_labels[portal_role]}} Login</h1>
+    <p class="muted">Sign in to your {{portal_role}} workspace.</p>
+    <label class="field">Email address<input name="email" type="email" required autocomplete="username" placeholder="you@example.com"></label>
+    <label class="field">Password<input name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"></label>
+    <button class="btn portal-button block">Sign in as {{portal_labels[portal_role]}}</button>
+    {% if portal_role!='admin' %}
+    <div class="portal-form-links"><a href="{{link('register',role=portal_role)}}">Create account</a><a href="{{link('forgot')}}">Forgot password?</a></div>
+    {% else %}
+    <p class="form-note">Admin accounts are managed separately. Public admin registration is not available.</p>
+    {% endif %}
+    <div class="portal-other-links">{% for role in ['customer','supplier','admin'] if role!=portal_role %}<a href="{{link(role+'-login')}}">{{portal_labels[role]}} login</a>{% endfor %}</div>
+  </form>
+</div>
+{% else %}
+<div class="auth panel">
+  <div class="auth-side"><h2>Build with confidence.</h2><p>Buy, compare and connect with local material suppliers.</p></div>
+  <form class="auth-form" action="{{url_for('action')}}" method="post">
+    {{fields(page,page)}}
+    <h2>{{{'register':'Create account','forgot':'Reset your password','reset':'Verify demo OTP'}[page]}}</h2>
+    {% if page=='register' %}
+    {{field('name','Full name')}}{{field('phone','Phone')}}
+    <label class="field">Account type<select name="role"><option value="customer" {{'selected' if request.args.get('role')=='customer'}}>Customer</option><option value="supplier" {{'selected' if request.args.get('role')=='supplier'}}>Supplier</option></select></label>
+    <div id="supplier-fields" hidden>{{field('shop_name','Shop name')}}{{field('location','Location')}}{{field('shop_address','Shop address',required=false)}}</div>
+    {% endif %}
+    {% if page!='reset' %}{{field('email','Email','','email')}}{% endif %}
+    {% if page=='reset' %}<p class="form-note">Local demonstration OTP: {{session.get('demo_otp','Request a new OTP')}}</p>{{field('otp','Four-digit OTP')}}{% endif %}
+    {% if page!='forgot' %}{{field('password','Password (8+ characters)','','password')}}{% endif %}
+    <button class="btn orange block">Continue</button>
+    <div class="portal-form-links"><a href="{{link('register')}}">Register</a><a href="{{link('login')}}">Sign in</a><a href="{{link('forgot')}}">Forgot password?</a></div>
+  </form>
+</div>
+{% endif %}
+{% endblock %}
