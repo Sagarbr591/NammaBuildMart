@@ -1,0 +1,8 @@
+{
+  "name": "NammaBuild Mart College Demo",
+  "build": {"dockerfile": "Dockerfile"},
+  "forwardPorts": [5003],
+  "portsAttributes": {"5003": {"label": "NammaBuild Mart demo", "onAutoForward": "notify"}},
+  "postCreateCommand": "python -m pip install -r requirements.txt -r cloud/requirements.txt",
+  "remoteUser": "vscode"
+}

@@ -4,3 +4,8 @@ __pycache__/
 instance/
 .env
 *.pyc
+
+# Never commit database backups or private environment files.
+*.sqlite3
+*.db
+*.env

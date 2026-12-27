@@ -40,7 +40,7 @@
     <label class="field">Password<input name="password" type="password" required autocomplete="current-password" placeholder="Enter your password"></label>
     <button class="btn portal-button block">Sign in as {{portal_labels[portal_role]}}</button>
     {% if portal_role!='admin' %}
-    <div class="portal-form-links"><a href="{{link('register',role=portal_role)}}">Create account</a><a href="{{link('forgot')}}">Forgot password?</a></div>
+    <div class="portal-form-links"><a href="{{link('register',role=portal_role)}}">Create account</a>{% if not cloud_demo %}<a href="{{link('forgot')}}">Forgot password?</a>{% endif %}</div>
     {% else %}
     <p class="form-note">Admin accounts are managed separately. Public admin registration is not available.</p>
     {% endif %}
@@ -62,7 +62,7 @@
     {% if page=='reset' %}<p class="form-note">Local demonstration OTP: {{session.get('demo_otp','Request a new OTP')}}</p>{{field('otp','Four-digit OTP')}}{% endif %}
     {% if page!='forgot' %}{{field('password','Password (8+ characters)','','password')}}{% endif %}
     <button class="btn orange block">Continue</button>
-    <div class="portal-form-links"><a href="{{link('register')}}">Register</a><a href="{{link('login')}}">Sign in</a><a href="{{link('forgot')}}">Forgot password?</a></div>
+    <div class="portal-form-links"><a href="{{link('register')}}">Register</a><a href="{{link('login')}}">Sign in</a>{% if not cloud_demo %}<a href="{{link('forgot')}}">Forgot password?</a>{% endif %}</div>
   </form>
 </div>
 {% endif %}

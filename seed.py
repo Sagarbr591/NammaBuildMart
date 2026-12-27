@@ -15,6 +15,13 @@ MATERIALS=[
 ('PVC Cable Conduit','ಕೇಬಲ್ ಕಂಡ್ಯೂಟ್','WireSafe (Demo)','3 m piece','PVC cable protection conduit.',90,95,35,25,80),
 ('Safety Helmet','ಸುರಕ್ಷತಾ ಹೆಲ್ಮೆಟ್','SiteSafe (Demo)','piece','Sample site helmet; check applicable certification.',240,250,35,30,50)]
 def setup(mode='mysql',filename=None,demo=True):
+    cloud=os.getenv('NB_CLOUD_DEMO')=='1'
+    passwords={}
+    if cloud and demo:
+        import json
+        passwords=json.loads(os.environ['NB_DEMO_PASSWORDS'])
+        if set(passwords)!={'admin','customer','supplier1','supplier2','pending'} or any(len(v)<16 for v in passwords.values()) or len(set(passwords.values()))!=5:
+            raise ValueError('Cloud demo requires five distinct randomly generated passwords.')
     filename=str(filename or ROOT/'instance'/'demo.sqlite3');Path(filename).parent.mkdir(exist_ok=True,parents=True)
     init_schema(mode,filename)
     d=Database(mode,filename)
@@ -30,7 +37,7 @@ def setup(mode='mysql',filename=None,demo=True):
             if u:
                 if u['role']!=role:raise ValueError('Demo account role mismatch')
                 ids[email]=u['id']
-            else:ids[email]=d.write('INSERT INTO users(name,email,password_hash,role,phone,status) VALUES(?,?,?,?,?,?)',(name,address,generate_password_hash('DemoBuild@123'),role,'9000000000',status))[1]
+            else:ids[email]=d.write('INSERT INTO users(name,email,password_hash,role,phone,status) VALUES(?,?,?,?,?,?)',(name,address,generate_password_hash(passwords[email] if cloud else 'DemoBuild@123'),role,'9000000000',status))[1]
         for k,name in [('supplier1','Davangere Build Depot'),('supplier2','Namma Materials Hub'),('pending','Demo Builders Store')]:
             if not d.one('SELECT user_id FROM supplier_profiles WHERE user_id=?',(ids[k],)):
                 d.write('INSERT INTO supplier_profiles(user_id,shop_name,location,address,description) VALUES(?,?,?,?,?)',(ids[k],name,'Davangere','Fictional demo location','Sample college demonstration supplier.'))
@@ -48,4 +55,4 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser();parser.add_argument('--sqlite',action='store_true')
     args=parser.parse_args();setup('sqlite' if args.sqlite else os.getenv('NB_DB_MODE','mysql'))
     print('Database schema and demonstration data initialized. Existing accounts and listings preserved.')
-    print('Demo passwords for newly seeded accounts: DemoBuild@123')
+    if os.getenv('NB_CLOUD_DEMO')!='1': print('Demo passwords for newly seeded accounts: DemoBuild@123')

@@ -1,9 +1,23 @@
-"""NammaBuild Mart — Flask marketplace. Run only on localhost for the college demo."""
+"""NammaBuild Mart — Flask marketplace. Academic demonstration; cloud mode is not intended for real transactions."""
 import os, re, secrets, hashlib, hmac, json, time, uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from functools import wraps
+from threading import Lock
+from collections import OrderedDict
+_cloud_attempts=OrderedDict()
+_cloud_lock=Lock()
+def cloud_login_limit(email):
+    if os.getenv("NB_CLOUD_DEMO")!="1": return
+    now=time.monotonic()
+    key=email.lower()
+    with _cloud_lock:
+        recent=[v for v in _cloud_attempts.get(key,[]) if now-v<120]
+        if len(recent)>=15: fail("Too many sign-in attempts. Try again in two minutes.")
+        _cloud_attempts[key]=recent+[now]
+        _cloud_attempts.move_to_end(key)
+        while len(_cloud_attempts)>2000: _cloud_attempts.popitem(last=False)
 from flask import Flask, render_template, request, redirect, url_for, session, flash, g, abort, send_from_directory, jsonify
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.exceptions import HTTPException
@@ -21,6 +35,10 @@ def label(s,fulfillment='delivery'):
     if fulfillment=='pickup' and s in ('ready_dispatch','out_for_delivery'):return 'Ready for pickup' if s=='out_for_delivery' else 'Preparing pickup'
     return {'placed':'Order placed','confirmed':'Supplier confirmed','preparing':'Preparing materials','ready_dispatch':'Ready for dispatch','out_for_delivery':'Out for delivery','otp_verified':'OTP verified','delivered':'Delivered','cancelled':'Cancelled','rejected':'Rejected'}.get(s,s.capitalize())
 def secret():
+    if os.getenv("NB_CLOUD_DEMO") == "1":
+        value = os.environ.get("NB_SECRET_KEY", "")
+        if len(value) < 32: raise RuntimeError("Cloud demo requires a strong NB_SECRET_KEY.")
+        return value
     path=ROOT/'instance'/'secret.key';path.parent.mkdir(exist_ok=True)
     if not path.exists():path.write_text(secrets.token_hex(32))
     return path.read_text().strip()
@@ -100,6 +118,7 @@ PAGES={'home','catalog','compare','product','login','register','forgot','reset',
 def create_app(test_config=None):
     app=Flask(__name__,static_folder='static')
     app.config.update(SECRET_KEY=secret(),DB_MODE=os.getenv('NB_DB_MODE','mysql'),SQLITE_FILE=str(ROOT/'instance'/'demo.sqlite3'),MAX_CONTENT_LENGTH=4*1024*1024+100000,SESSION_COOKIE_HTTPONLY=True,SESSION_COOKIE_SAMESITE='Lax')
+    app.config.update(CLOUD_DEMO=os.getenv("NB_CLOUD_DEMO")=="1", SESSION_COOKIE_SECURE=os.getenv("NB_CLOUD_DEMO")=="1")
     if test_config:app.config.update(test_config)
     app.teardown_appcontext(close_db)
     app.jinja_env.globals.update(link=link,money=money,ref=ref,label=label,stages=STAGES)
@@ -117,7 +136,7 @@ def create_app(test_config=None):
     def context():
         u=g.get('user');unread=db().one('SELECT COUNT(*) n FROM notifications WHERE user_id=? AND is_read=0',(u['id'],))['n'] if u else 0
         lang=session.get('lang','en')
-        return dict(user=u,csrf=session.get('csrf',''),unread=unread,cart_count=sum(session.get('cart',{}).values()),lang=lang,tr=lambda en,kn:kn if lang=='kn' else en,dbmode=app.config['DB_MODE'], nav_cats=db().rows('SELECT id,name,name_kn FROM categories WHERE active=1 ORDER BY id'))
+        return dict(cloud_demo=app.config["CLOUD_DEMO"],user=u,csrf=session.get('csrf',''),unread=unread,cart_count=sum(session.get('cart',{}).values()),lang=lang,tr=lambda en,kn:kn if lang=='kn' else en,dbmode=app.config['DB_MODE'], nav_cats=db().rows('SELECT id,name,name_kn FROM categories WHERE active=1 ORDER BY id'))
     @app.get('/uploads/<name>')
     def uploaded(name):
         if not re.fullmatch(r'[a-f0-9]{32}\.jpg',name):abort(404)
@@ -127,6 +146,7 @@ def create_app(test_config=None):
     def page():
         p=request.args.get('page','home')
         if p not in PAGES:abort(404)
+        if app.config['CLOUD_DEMO'] and p in ('forgot','reset'):abort(404)
         try:return render_template(p_template(p),page=p,**page_data(p))
         except ValueError as ex:return render_template('error.html',page='error',message=str(ex)),403
     @app.get('/login/<role>')
@@ -313,7 +333,8 @@ def perform(a):
         if role not in ('customer','supplier','admin'):fail('Choose a valid sign-in portal.')
         attempts=[x for x in session.get('login_attempts',[]) if x>time.time()-60]
         if len(attempts)>=8:fail('Too many attempts. Try again in one minute.')
-        u=d.one('SELECT * FROM users WHERE email=?',(email_field(),))
+        email=email_field();cloud_login_limit(email)
+        u=d.one('SELECT * FROM users WHERE email=?',(email,))
         if not u or u['role']!=role or not check_password_hash(u['password_hash'],text('password',128)) or u['status']=='blocked' or (u['role']!='supplier' and u['status']!='active'):
             session['login_attempts']=attempts+[time.time()];fail('Invalid credentials or unavailable account for this portal.')
         lang=session.get('lang','en');session.clear();session.update(uid=u['id'],lang=lang,csrf=secrets.token_hex(32))
@@ -321,7 +342,7 @@ def perform(a):
     if a=='logout':
         lang=session.get('lang','en');session.clear();session['lang']=lang;return go('login')
     if a in ('forgot','reset'):
-        if request.remote_addr not in ('127.0.0.1','::1') or os.getenv('NB_DEMO_RESET','1')=='0':fail('Demo recovery is only available on localhost.')
+        if os.getenv('NB_CLOUD_DEMO')=='1' or request.remote_addr not in ('127.0.0.1','::1') or os.getenv('NB_DEMO_RESET','1')=='0':fail('Demo recovery is only available on localhost.')
         if a=='forgot':
             if time.time()-session.get('reset_at',0)<30:fail('Wait 30 seconds before requesting again.')
             u=d.one("SELECT id FROM users WHERE email=? AND role IN ('customer','supplier') AND status NOT IN ('blocked','suspended')",(email_field(),))
